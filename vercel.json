@@ -1,6 +1,6 @@
 {
   "buildCommand": "cd frontend && yarn build",
-  "installCommand": "cd frontend && yarn install --no-immutable",
+  "installCommand": "cd frontend && yarn install",
   "outputDirectory": "frontend/build",
   "framework": null,
   "rewrites": [

@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -15,7 +16,13 @@ def register_admin_routes(router: APIRouter, db: Any, registry: Any, get_current
     admin = APIRouter(prefix="/admin", tags=["admin"])
 
     async def require_admin(user=Depends(get_current_user)):
-        if not user.get("is_admin", False) and user.get("role") != "admin":
+        admin_emails = {
+            email.strip().lower()
+            for email in os.environ.get("ADMIN_EMAILS", "").split(",")
+            if email.strip()
+        }
+        email = (user.get("email") or "").lower()
+        if not user.get("is_admin", False) and user.get("role") != "admin" and email not in admin_emails:
             raise HTTPException(status_code=403, detail="Admin access required")
         return user
 

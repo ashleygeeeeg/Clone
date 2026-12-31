@@ -10,10 +10,8 @@ class OpenAIProvider(AIProvider):
     name = "openai"
 
     def __init__(self) -> None:
-        api_key = os.environ.get("OPENAI_API_KEY")
-        if not api_key:
-            raise RuntimeError("OPENAI_API_KEY is not configured")
-        self.client = AsyncOpenAI(api_key=api_key)
+        api_key = os.environ.get("OPENAI_API_KEY") or ""
+        self.client = AsyncOpenAI(api_key=api_key) if api_key else None
         self.default_model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
     async def chat(self, request: ChatRequest) -> ChatResponse:
@@ -23,6 +21,8 @@ class OpenAIProvider(AIProvider):
         messages.extend(request.history)
         messages.append({"role": "user", "content": request.message})
 
+        if self.client is None:
+            raise RuntimeError("OPENAI_API_KEY is not configured")
         response = await self.client.chat.completions.create(
             model=request.model or self.default_model,
             messages=messages,
@@ -36,4 +36,9 @@ class OpenAIProvider(AIProvider):
         )
 
     async def health(self) -> dict[str, Any]:
-        return {"provider": self.name, "healthy": True, "model": self.default_model}
+        return {
+            "provider": self.name,
+            "healthy": self.client is not None,
+            "model": self.default_model,
+            "error": None if self.client is not None else "OPENAI_API_KEY is not configured",
+        }

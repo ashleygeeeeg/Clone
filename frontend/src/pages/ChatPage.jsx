@@ -3,9 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Send, ArrowLeft, Loader2, Plus, MessageCircle, Sparkles } from 'lucide-react';
 import axios from 'axios';
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import { API } from '../config/api';
 
 const ChatPage = () => {
   const { user, token, getAuthHeaders } = useAuth();
@@ -73,7 +71,8 @@ const ChatPage = () => {
         fetchSessions();
       }
     } catch (err) {
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, something went wrong. Please try again.' }]);
+      const detail = err.response?.data?.detail;
+      setMessages(prev => [...prev, { role: 'assistant', content: detail || 'Sorry, something went wrong. Please try again.' }]);
     } finally {
       setLoading(false);
       inputRef.current?.focus();

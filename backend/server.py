@@ -15,18 +15,25 @@ from datetime import datetime, timezone, timedelta
 from openai import AsyncOpenAI
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+REPO_ROOT = ROOT_DIR.parent
+load_dotenv(REPO_ROOT / '.env')
+load_dotenv(ROOT_DIR / '.env', override=True)
 
-mongo_url = os.environ['MONGO_URL']
+mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db = client[os.environ.get('DB_NAME', 'maligeeai')]
 
-JWT_SECRET = os.environ.get('JWT_SECRET', 'change-me-in-production')
+JWT_SECRET = os.environ.get('JWT_SECRET', 'change-me-in-production-use-a-long-random-secret')
 JWT_ALGORITHM = os.environ.get('JWT_ALGORITHM', 'HS256')
 JWT_EXPIRY_HOURS = int(os.environ.get('JWT_EXPIRY_HOURS', '72'))
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
 openai_client = AsyncOpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
+ADMIN_EMAILS = {
+    email.strip().lower()
+    for email in os.environ.get('ADMIN_EMAILS', '').split(',')
+    if email.strip()
+}
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -53,6 +60,8 @@ class UserResponse(BaseModel):
     created_at: str
     build_count: int = 0
     has_free_build: bool = True
+    role: str = "user"
+    is_admin: bool = False
 
 class BuildCreate(BaseModel):
     name: str
@@ -115,6 +124,23 @@ class WaitlistCreate(BaseModel):
     name: Optional[str] = None
 
 
+def user_is_admin(user: dict) -> bool:
+    email = (user.get('email') or '').lower()
+    return bool(user.get('is_admin') or user.get('role') == 'admin' or email in ADMIN_EMAILS)
+
+def public_user(user: dict, build_count: Optional[int] = None) -> dict:
+    is_admin = user_is_admin(user)
+    return {
+        "id": user['id'],
+        "email": user['email'],
+        "name": user.get('name', ''),
+        "created_at": user['created_at'],
+        "build_count": user.get('build_count', 0) if build_count is None else build_count,
+        "has_free_build": user.get('has_free_build', True),
+        "role": "admin" if is_admin else user.get('role', 'user'),
+        "is_admin": is_admin,
+    }
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
@@ -172,11 +198,13 @@ async def signup(data: UserCreate):
         "name": data.name or data.email.split('@')[0],
         "created_at": now,
         "build_count": 0,
-        "has_free_build": True
+        "has_free_build": True,
+        "role": "admin" if data.email.lower() in ADMIN_EMAILS else "user",
+        "is_admin": data.email.lower() in ADMIN_EMAILS,
     }
     await db.users.insert_one(user_doc)
     token = create_token(user_id, data.email.lower())
-    return {"token": token, "user": {"id": user_id, "email": data.email.lower(), "name": user_doc["name"], "created_at": now, "build_count": 0, "has_free_build": True}}
+    return {"token": token, "user": public_user(user_doc, build_count=0)}
 
 @api_router.post("/auth/login")
 async def login(data: UserLogin):
@@ -184,12 +212,12 @@ async def login(data: UserLogin):
     if not user or not verify_password(data.password, user['password_hash']):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     token = create_token(user['id'], user['email'])
-    return {"token": token, "user": {"id": user['id'], "email": user['email'], "name": user.get('name', ''), "created_at": user['created_at'], "build_count": user.get('build_count', 0), "has_free_build": user.get('has_free_build', True)}}
+    return {"token": token, "user": public_user(user)}
 
 @api_router.get("/auth/me")
 async def get_me(user=Depends(get_current_user)):
     build_count = await db.builds.count_documents({"user_id": user['id']})
-    return {"id": user['id'], "email": user['email'], "name": user.get('name', ''), "created_at": user['created_at'], "build_count": build_count, "has_free_build": user.get('has_free_build', True)}
+    return public_user(user, build_count=build_count)
 
 
 @api_router.post("/builds")
@@ -202,10 +230,11 @@ async def create_build(data: BuildCreate, user=Depends(get_current_user)):
     now = datetime.now(timezone.utc).isoformat()
     build_doc = {"id": build_id, "user_id": user_id, "name": data.name, "description": data.description or "", "status": "draft", "is_free": is_free, "payment_status": payment_status, "price": 0.0 if is_free else 10.0, "created_at": now, "updated_at": now}
     await db.builds.insert_one(build_doc)
+    build_doc.pop("_id", None)
     if is_free:
         await db.users.update_one({"id": user_id}, {"$set": {"has_free_build": False}})
     await db.users.update_one({"id": user_id}, {"$inc": {"build_count": 1}})
-    return {**build_doc}
+    return build_doc
 
 @api_router.get("/builds")
 async def get_builds(user=Depends(get_current_user)):
@@ -256,9 +285,12 @@ PARTNER_SYSTEM_MESSAGE = """You are Partner in Crime for maligeeAi. Be helpful a
 
 @api_router.post("/chat")
 async def chat_with_ai(data: ChatMessage, user=Depends(get_optional_user)):
-    if openai_client is None:
-        raise HTTPException(status_code=500, detail="AI service not configured: set OPENAI_API_KEY")
     session_id = data.session_id or str(uuid.uuid4())
+    if openai_client is None:
+        return {
+            "response": "AI chat is not configured yet. Set OPENAI_API_KEY on the backend to enable live replies.",
+            "session_id": session_id,
+        }
     user_id = user['id'] if user else 'anonymous'
     can_build = False
     if user:
@@ -356,14 +388,24 @@ async def seed_data():
 
 
 from routes.appmaker24 import register as register_appmaker24_routes
+from plugins.registry import build_default_registry
+from plugins.admin import register_admin_routes
+
 register_appmaker24_routes(api_router)
+provider_registry = build_default_registry()
+register_admin_routes(api_router, db, provider_registry, get_current_user)
 
 app.include_router(api_router)
 
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get('CORS_ORIGINS', 'http://localhost:3000').split(',')
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_credentials=_cors_origins != ['*'],
+    allow_origins=_cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
