@@ -26,7 +26,12 @@ const AuthPage = () => {
       }
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Something went wrong');
+      setError(
+        err.response?.data?.detail ||
+          (err.request
+            ? 'Cannot reach the server. Start the backend, then try again.'
+            : 'Something went wrong')
+      );
     } finally {
       setLoading(false);
     }

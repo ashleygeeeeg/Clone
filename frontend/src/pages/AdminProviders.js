@@ -1,21 +1,20 @@
 import React, { useCallback, useEffect, useState } from "react";
-
-const API = process.env.REACT_APP_BACKEND_URL || "";
+import { API } from "../config/api";
 
 export default function AdminProviders() {
   const [data, setData] = useState({ available: [], configured: [] });
   const [health, setHealth] = useState([]);
   const [error, setError] = useState("");
 
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem("maligee_token");
 
   const load = useCallback(async () => {
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
     try {
       setError("");
       const [providers, healthResponse] = await Promise.all([
-        fetch(`${API}/api/admin/providers`, { headers }),
-        fetch(`${API}/api/admin/health`, { headers }),
+        fetch(`${API}/admin/providers`, { headers }),
+        fetch(`${API}/admin/health`, { headers }),
       ]);
       if (!providers.ok || !healthResponse.ok) throw new Error("Admin access or backend unavailable");
       setData(await providers.json());
@@ -27,7 +26,7 @@ export default function AdminProviders() {
 
   const save = async (provider, enabled, model) => {
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-    const response = await fetch(`${API}/api/admin/providers`, {
+    const response = await fetch(`${API}/admin/providers`, {
       method: "PUT",
       headers,
       body: JSON.stringify({ provider, enabled, model: model || null }),

@@ -33,6 +33,6 @@ jobs:
         with:
           node-version: '20'
       - name: Install dependencies
-        run: yarn install --no-immutable
+        run: yarn install --frozen-lockfile
       - name: Build frontend
         run: yarn build

@@ -5,7 +5,14 @@ services:
       - '8000:8000'
     environment:
       - MONGO_URL=mongodb://mongo:27017
-      - DB_NAME=clone
+      - DB_NAME=maligeeai
+      - JWT_SECRET=local-dev-jwt-secret-change-me-32b
+      - CORS_ORIGINS=http://localhost:3000
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - ADMIN_EMAILS=${ADMIN_EMAILS:-}
+      - PUBLIC_WEB_URL=http://localhost:3000
+      - PUBLIC_API_URL=http://localhost:8000
     depends_on:
       - mongo
 

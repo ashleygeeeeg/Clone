@@ -1,6 +1,6 @@
 {
   "buildCommand": "yarn build",
-  "installCommand": "yarn install",
+  "installCommand": "yarn install --frozen-lockfile",
   "outputDirectory": "build",
   "framework": "create-react-app",
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]

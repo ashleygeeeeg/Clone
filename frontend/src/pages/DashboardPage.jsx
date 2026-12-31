@@ -3,9 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Plus, LogOut, MessageCircle, Rocket, Edit3, DollarSign, CheckCircle, Clock, Loader2, X } from 'lucide-react';
 import axios from 'axios';
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import { API } from '../config/api';
 
 const DashboardPage = () => {
   const { user, logout, getAuthHeaders } = useAuth();

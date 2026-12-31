@@ -33,6 +33,6 @@ class ProviderRegistry:
 
 def build_default_registry() -> ProviderRegistry:
     registry = ProviderRegistry()
-    module = importlib.import_module("backend.plugins.openai_provider")
+    module = importlib.import_module(".openai_provider", package=__package__)
     registry.register(module.OpenAIProvider())
     return registry
